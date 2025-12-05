@@ -1,30 +1,30 @@
 {
   "validated_hypotheses": [
     {
-      "reason": "Increased spend and impressions led to a higher ROAS.",
-      "evidence": "Spend increased by 32.6% (552.93 vs 520.328571), and impressions rose by 31.9% (309257.714286 vs 234457.857143).",
-      "llm_confidence": 0.8,
-      "quant_confidence": 0.65,
-      "final_confidence": 0.74,
-      "recommended_action": "Monitor spend and impression growth to ensure it's driving ROAS increases.",
+      "reason": "ROAS increased due to higher ROAS and stable CTR.",
+      "evidence": "ROAS rose by 4.99% while CTR remained relatively unchanged (0.005129 change).",
+      "llm_confidence": 0.85,
+      "quant_confidence": 0.7300000000000001,
+      "final_confidence": 0.802,
+      "recommended_action": "Monitor and optimize ad creatives for continued performance.",
+      "scoring_breakdown": {
+        "roas_signal": 0.30000000000000004,
+        "ctr_signal": 0.28
+      },
       "validated": true
     },
     {
-      "reason": "CTR increased, leading to more conversions and higher ROAS.",
-      "evidence": "CTR rose by 58.46% (0.0139 vs 0.008771), which likely contributed to the increase in conversions and ROAS.",
-      "llm_confidence": 0.7,
-      "quant_confidence": 0.85,
-      "final_confidence": 0.76,
-      "recommended_action": "Review ad creative and targeting to optimize CTR and conversion rates.",
-      "validated": true
-    },
-    {
-      "reason": "Drift in ROAS was driven by a significant change in conversion rate.",
-      "evidence": "Conversion rate changed from -8000000.009427 (prev7) to 0.015414 (last7), which is a substantial increase.",
-      "llm_confidence": 0.9,
-      "quant_confidence": 0.55,
-      "final_confidence": 0.76,
-      "recommended_action": "Investigate the cause of this conversion rate change and consider adjusting targeting or ad creative accordingly.",
+      "reason": "ROAS improved due to increased spend and stable conversion rate.",
+      "evidence": "Spend increased by 32.60% while conversion rate remained relatively unchanged (0.015414 change).",
+      "llm_confidence": 0.75,
+      "quant_confidence": 0.5900000000000001,
+      "final_confidence": 0.686,
+      "recommended_action": "Adjust targeting or ad creatives to maintain performance as spend increases.",
+      "scoring_breakdown": {
+        "roas_signal": 0.30000000000000004,
+        "cvr_signal": 0.07,
+        "spend_signal": 0.07
+      },
       "validated": true
     }
   ],

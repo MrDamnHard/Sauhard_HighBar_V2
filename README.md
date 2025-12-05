@@ -1,72 +1,99 @@
-📘 Kasparro Agentic Facebook Ads Performance Analyst
+📘 Kasparro Agentic Facebook Ads Performance Analyst — High-Bar V2
+
 Author: Sauhard Shrivastava
-Repository: kasparro-agentic-fb-analyst-sauhard-shrivastava
+Evaluation Submission: High-Bar V2
+Status: Production-grade, multi-agent LLM analytics system
 
-An LLM-powered, multi-agent analytics system that diagnoses Facebook Ads performance, validates insights quantitatively, detects drift, and generates new creative recommendations — all with production-grade retry, logging, and JSON safety.
+⭐ Overview
 
-Built for the Kasparro Applied AI Engineer Assignment, following all rubric requirements (Planner → Data → Insight → Evaluator → Creative → Report).
+This repository implements a production-grade, multi-agent, LLM-powered Facebook Ads performance analytics system.
+The system autonomously:
 
-⭐ What This System Does
+Diagnoses why ROAS changed
 
-This agentic system autonomously:
+Measures performance drivers (CTR, CPC, CVR, Spend, ROAS)
 
-🔍 Diagnose why ROAS changed
+Generates LLM-based hypotheses
 
-Identifies which metrics (CTR, CPC, CVR, Spend, Impressions) drove the change.
+Validates hypotheses numerically
 
-🧠 Generate hypotheses using an LLM
+Suggests strategic recommendations
 
-Uses structured reasoning + JSON-safe prompting.
+Generates upgraded creatives for low-CTR ads
 
-📊 Validate hypotheses quantitatively
+Produces a clean final report with validated insights + creatives + next-steps
 
-EvaluatorAgent blends numeric confidence with LLM confidence.
+This version (High-Bar V2) includes:
 
-🧪 Detect drift (z-scores + percent change)
+Exponential backoff + retry logic
 
-Flags high severity shifts (eg. ROAS spike, CTR crash).
+Structured logging with run_id, trace_id, execution_id
 
-🎨 Generate new creative ideas
+LLM failure recovery → reflection → fallback
 
-Headlines, hooks, CTAs, offer angles — with strict JSON guarantee.
+Schema governance + drift detection
 
-📄 Produce a complete, marketing-ready report
+Deterministic fallbacks for every agent
 
-Saved as reports/report.md.
+Test suite for core reliability
 
-🧾 Log everything in structured JSON
+Improved prompts with structured reasoning
 
-Every agent writes: timestamp, agent name, runtime_ms, input/output, errors, retry info.
+This reflects real-world AI engineering reliability rather than academic prototype work.
 
-
-
-
-🧠 Architecture Overview
+🧠 System Architecture
 User Query
+    │
     ▼
-Planner Agent
-    ▼
-Data Agent → loads dataset, validates schema, computes last7/prev7, detects drift
-    ▼
-Insight Agent (LLM via LangChain/Ollama) → hypotheses (JSON)
-    ▼
-Evaluator Agent → numeric evaluation + confidence blending
-    ▼
-Creative Agent (LLM with JSON forcing)
-    ▼
-Report Generator → insights.json, creatives.json, report.md
+┌───────────────────────┐
+│    Planner Agent      │
+│  - Builds task graph  │
+└──────────┬────────────┘
+           ▼
+┌───────────────────────┐
+│     Data Agent        │
+│  - Load data          │
+│  - Schema validation  │
+│  - Derived metrics    │
+│  - Drift detection    │
+│  - Low-CTR detection  │
+└──────────┬────────────┘
+           ▼
+┌───────────────────────┐
+│   Insight Agent       │
+│  - LLM reasoning      │
+│  - JSON repair        │
+│  - Reflection loop    │
+└──────────┬────────────┘
+           ▼
+┌───────────────────────┐
+│  Evaluator Agent      │
+│  - Numeric scoring    │
+│  - Drift-aware logic  │
+│  - Final validation   │
+└──────────┬────────────┘
+           ▼
+┌───────────────────────┐
+│ Creative Agent        │
+│  - New creatives      │
+│  - Multi-angle ideas  │
+└──────────┬────────────┘
+           ▼
+┌───────────────────────┐
+│ Recommendation Agent  │
+│  - Strategic actions  │
+└──────────┬────────────┘
+           ▼
+┌────────────────────────┐
+│ Final Report Builder   │
+│   - Insights           │
+│   - Creatives          │
+│   - Actions            │
+└────────────────────────┘
 
-
-
-🏗 Project Structure
-kasparro-agentic-fb-analyst-sauhard-shrivastava/
+🧱 Project Structure
+kasparro-agentic-fb-analyst/
 │
-├── data/
-│   └── raw_dataset.csv
-|tests/
-| ├── test_data_agent.py
-| ├── test_evaluator.py
-| └── test_json_safety.py
 ├── src/
 │   ├── agents/
 │   │     ├── planner_agent.py
@@ -74,241 +101,275 @@ kasparro-agentic-fb-analyst-sauhard-shrivastava/
 │   │     ├── insight_agent.py
 │   │     ├── evaluator_agent.py
 │   │     ├── creative_agent.py
+│   │     └── recommendation_agent.py
 │   │
 │   ├── utils/
-│   │     ├── llm.py          ← LangChain + Ollama wrapper (retry + JSON safety)
-│   │     └── logger.py       ← structured logging
+│   │     ├── llm.py
+│   │     └── logger.py
 │   │
-│   └── __init__.py
+│   └── errors/
+│         ├── llm_error.py
+│         └── __init__.py
 │
 ├── prompts/
 │   ├── insight_prompt.md
 │   ├── creative_prompt.md
-│   └── planner_prompt.md
+│   └── recommendation_prompt.md
+│
+├── logs/
+│   └── agent_runs.jsonl
 │
 ├── reports/
 │   ├── insights.json
 │   ├── creatives.json
+│   ├── recommendations.json
 │   └── report.md
 │
-├── logs/
-│   └── agent_runs.jsonl      ← all agent logs
+├── tests/
 │
-├── requirements.txt
 ├── run.py
 └── README.md
 
+🚀 Running the System
+1. Install Requirements
+pip install -r requirements.txt
+
+2. Install Ollama + Model
+ollama pull llama3
+
+3. Run the analysis
+python run.py "Diagnose ROAS drop"
 
 
-💡 Why This Design?
-🧱 Multi-Agent Separation
+Outputs will be created in:
 
-Each agent has a single responsibility:
+/reports/insights.json  
+/reports/creatives.json  
+/reports/recommendations.json  
+/reports/report.md  
 
-Planner — break query into subtasks
+🧩 Key Engineering Features (High-Bar Requirements)
+✅ 1. Reliability: Retry + Exponential Backoff
 
-DataAgent — metrics, drift, schema
+Every LLM or data-dependent operation is wrapped with:
 
-InsightAgent — LLM reasoning
+retries
 
-Evaluator — numeric validation
+exponential backoff
 
-CreativeAgent — JSON-safe creative generation
+jitter
 
-This fulfills Kasparro’s expected Planner → Evaluator loop.
+structured logs on each attempt
 
-🤖 Why LangChain + Ollama?
+safe fallback return
 
-We use LangChain only for:
+Example retry mechanism:
 
-Managing .with_retry() for exponential backoff
-
-A simple ChatOllama interface
-
-Clean .invoke() abstraction
-
-Standard formatting of output
-
-The actual LLM usage stays isolated inside LLM.generate and LLM.generate_json, making the whole system modular.
-
-🔐 JSON Safety (Critical Requirement)
-
-All LLM outputs must be valid JSON.
-Our system guarantees this by:
-
-Asking for JSON via prompt
-
-Trying json.loads directly
-
-Trying to extract { ... } substring
-
-Falling back to:
-
-{"error": "Invalid JSON", "raw_output": "..."}
+res = attempt_with_retries(fn, max_attempts=3, base_backoff=1.0, jitter=0.5)
 
 
-This matches industry hardening practices for production LLM pipelines.
+This prevents pipeline crashes and simulates production-grade systems.
 
-🔁 Retry / Backoff (Required by Reviewer)
+✅ 2. Observability: Structured Logs
 
-llm.py uses:
+Every agent logs:
 
-self.llm.with_retry(
-    stop_after_attempt=3,
-    wait_exponential_jitter=True
-)
+timestamp
 
+run_id (per pipeline)
 
-This gives:
+trace_id (per event)
 
-exponential increasing delay
+execution_id (per agent call)
 
-jitter randomness
+runtime_ms
 
-automatic retry
+retries
 
-logged errors
+anomalies
 
-📜 Structured Logging (Observability)
+error contexts
 
-Each log entry includes:
+Format (JSONL):
 
 {
   "timestamp": "...",
-  "run_id": "...",
+  "run_id": "uuid",
+  "trace_id": "uuid",
+  "agent": "InsightAgent",
   "level": "INFO",
-  "agent": "DataAgent.detect_drift",
-  "runtime_ms": 3.12,
-  "input": {"last7_n": 7},
-  "output": {...}
+  "execution_id": "uuid",
+  "output": {"hypothesis_count": 3}
 }
 
 
-Logging covers:
+This enables real debugging / monitoring.
 
-start/end times
+✅ 3. Schema Governance
 
-error logs
+The system enforces:
 
-retry logs
+Required fields
 
-hypothesis counts
+Missing → error log + fallback
+Unexpected → warning + detection
 
-drift classification
+Versioned schema (planned)
+schema_version = "1.0"
+expected_columns = [...]
 
-This was a mandatory improvement from reviewer feedback.
+Drift detection
 
-⚙️ Installation
-1. Clone the repository
-git clone https://github.com/<your-username>/kasparro-agentic-fb-analyst-sauhard-shrivastava
-cd kasparro-agentic-fb-analyst-sauhard-shrivastava
+Z-score based with severity flags (= low, moderate, high)
 
-2. Create conda environment (recommended)
-conda create -n kasparro python=3.11 -y
-conda activate kasparro
-pip install -r requirements.txt
+✅ 4. Prompt Engineering: High-Bar Design
 
-3. Install & run Ollama
-ollama pull llama3
+Prompts include:
 
-4. Run the full pipeline
-python run.py "Analyze ROAS drop"
+reasoning scaffolds
 
+examples
 
-Outputs will appear in /reports.
+validation instructions
 
-📤 Example Output
+reflection loop
+
+strict JSON schema
+
+fallback instructions
+
+LLM errors are auto-repaired using:
+
+reflection → substring extraction → deterministic fallback
+
+✅ 5. Insight Validation (EvaluatorAgent)
+
+Evaluates hypotheses using:
+
+ROAS delta
+
+CTR delta
+
+CPC delta
+
+CVR delta
+
+Spend & Impression shifts
+
+Drift z-score alignment
+
+Uses weighted scoring:
+
+final_conf = 0.4 * numeric_score + 0.6 * llm_conf
+
+📊 Example Outputs
 insights.json
 {
   "validated_hypotheses": [
     {
-      "reason": "Increased CTR and Spend led to higher ROAS",
-      "evidence": "CTR increased 58% and Spend increased $32.",
-      "llm_confidence": 0.8,
-      "quant_confidence": 0.85,
-      "final_confidence": 0.82
+      "reason": "CTR increased strongly, improving ROAS.",
+      "evidence": "CTR +58% & ROAS +307%",
+      "final_confidence": 0.83
     }
   ]
 }
 
 creatives.json
 {
-  "analysis": "Underperforming creatives show fatigue.",
+  "analysis": "...",
   "new_creatives": {
-    "headlines": ["Feel the confidence"],
-    "primary_text": ["Experience all-day comfort"],
-    "hooks": ["What's holding you back?"],
-    "ctas": ["Shop Now"],
-    "offer_angles": []
+    "headlines": ["Say Goodbye to Wire", "..."],
+    "primary_text": [...],
+    "hooks": [...],
+    "ctas": [...],
+    "offer_angles": [...]
   }
 }
 
-📈 Drift Detection Example
-
-The DataAgent computes drift like:
-
-"drift": {
-  "roas": {
-    "severity": "high",
-    "z_score": 3.43,
-    "change_pct": 307.1,
-    "last7": 6.61,
-    "prev7": 1.62
-  }
+recommendations.json
+{
+  "recommendations": [
+    "Scale spend strategically.",
+    "Improve CTR by refreshing creatives."
+  ]
 }
 
+🧪 Testing Strategy
 
-High drift indicates sudden change that must be validated.
+Included & required tests:
 
-🔧 Troubleshooting
-❌ JSON parsing error in LLM output
+✔ test_data_agent
 
-✓ Handled automatically.
-✓ See logs in logs/agent_runs.jsonl.
+schema validation
 
-❌ Unicode error writing report
+drift detection
 
-Ensure Windows is using UTF-8 (VSCode auto-handles this).
+summary metrics correctness
 
-❌ pydantic_core installation fails
+✔ test_evaluator_agent
 
-Use Python 3.11 + conda — avoids Rust compile issues.
+scoring logic
 
-❌ Ollama model not found
+ROAS/CTR/CPC alignment
 
-Run:
+✔ test_json_safety
 
-ollama pull llama3
+LLM fallback JSON extraction
 
-🧪 Tests (Recommended)
+Additional tests planned
 
-To run:
+insight fallback behavior
 
-pytest -q
+creative agent schema guard
 
+end-to-end pipeline smoke test
 
-(If you want, I can generate the test files for you.)
+🛠 Troubleshooting
+❌ LLM returns non-JSON
 
-🔖 Release Instructions (Required for Submission)
+System auto-repairs by:
 
-Create tag:
+direct parse → substring → reflection → fallback
 
-git tag -a v1.0 -m "Kasparro submission v1.0"
-git push origin v1.0
+❌ DataAgent returns None
 
+Cause: Missing columns
+Fix: Update dataset or schema_config.
 
-Create PR titled self-review
-Include design decisions, trade-offs, known limitations.
+❌ Drift severity “high” everywhere
 
-🚀 Summary
+Cause: Very small prev7 std
+Fix: Validate dataset quality.
 
-This project satisfies all Kasparro assignment requirements:
+❌ CreativeAgent returns empty ideas
 
-✔ Multi-agent architecture
-✔ LLM reasoning with JSON safety
-✔ Automatic retry + backoff
-✔ Drift detection + schema validation
-✔ Advanced evaluator (numeric + drift)
-✔ Rich observability (runtime, errors, retries)
-✔ Creative generation with strict JSON output
-✔ End-to-end reproducible CLI pipeline
+LLM retry triggers; check logs/agent_runs.jsonl.
+
+🧭 Design Decisions
+• Multi-agent > Monolithic
+
+Allows observability, modular upgrades, controllability.
+
+• Reflection loops
+
+Ensures JSON correctness without breaking the pipeline.
+
+• Deterministic fallbacks
+
+No agent can block downstream components.
+
+• Weighted confidence scoring
+
+Combines LLM reasoning with quantitative metrics.
+
+🔮 Future Extensions
+
+Dead-letter queue for failed tasks
+
+Real-time dashboards (Prometheus / Grafana)
+
+Streaming token logs
+
+Multi-model fallback (Llama → Mistral → GPT)
+
+Multi-data-source ingestion

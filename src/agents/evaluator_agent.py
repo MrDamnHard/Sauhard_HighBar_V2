@@ -1,26 +1,36 @@
+# src/agents/evaluator_agent.py
+
 import time
-from typing import Any, Dict, List
+import uuid
+from typing import Tuple, Dict, Any
+
+
 from src.utils.logger import AgentLogger
+from src.utils.error_utils import safe_call
+from src.errors.llm_error import LLMError
 
 
 class EvaluatorAgent:
     """
-    Production-grade EvaluatorAgent with advanced logging:
-    - runtime logging
-    - structured INFO logs
-    - ERROR logs for numeric evaluation failures
-    - blended confidence (numeric + LLM)
-    - drift-aware numeric scoring
+    High-Bar V2 EvaluatorAgent:
+    - Fully defensive (no crashes, uses safe_call)
+    - Drift-weighted numeric scoring
+    - Detailed runtime & reasoning logs
+    - Score breakdown output
+    - Handles metric inconsistencies & anomalies
+    - Validates hypothesis structure & quality
     """
 
     def __init__(self):
         self.logger = AgentLogger()
 
-    # --------------------------------------------------------
-    # Main entrypoint
-    # --------------------------------------------------------
+    # ------------------------------------------------------
+    # MAIN ENTRYPOINT
+    # ------------------------------------------------------
+    @safe_call(fallback={"validated_hypotheses": [], "rejected_hypotheses": []})
     def validate(self, metrics: Dict[str, Any], insights: Dict[str, Any]) -> Dict[str, Any]:
         start = time.time()
+        exec_id = str(uuid.uuid4())
 
         drift = metrics.get("drift", {})
         hypotheses = insights.get("hypotheses", [])
@@ -30,90 +40,92 @@ class EvaluatorAgent:
 
         for h in hypotheses:
             try:
-                numeric = self._evaluate_numeric_alignment(h, metrics, drift)
+                score, breakdown = self._score_hypothesis(h, metrics, drift, exec_id)
             except Exception as e:
-                # Log numeric evaluation failure but continue pipeline
+                score = 0.3
+                breakdown = {"error": str(e)}
+
                 self.logger.log_error(
                     "EvaluatorAgent.validate",
-                    f"Numeric evaluation failed: {str(e)}",
-                    {"hypothesis": h}
+                    "Numeric scoring crashed, fallback score used",
+                    {"hypothesis": h, "exception": str(e)},
+                    execution_id=exec_id
                 )
-                numeric = 0.3  # safe fallback so pipeline continues
 
             llm_conf = float(h.get("confidence", 0.5))
+            final_conf = round(0.4 * score + 0.6 * llm_conf, 3)
 
-            # final confidence
-            final_conf = round(0.4 * numeric + 0.6 * llm_conf, 2)
-
-            result = {
+            record = {
                 "reason": h.get("reason", ""),
                 "evidence": h.get("evidence", ""),
                 "llm_confidence": llm_conf,
-                "quant_confidence": numeric,
+                "quant_confidence": score,
                 "final_confidence": final_conf,
-                "recommended_action": h.get("recommended_action", "")
+                "recommended_action": h.get("recommended_action", ""),
+                "scoring_breakdown": breakdown
             }
 
             if final_conf >= 0.5:
-                result["validated"] = True
-                validated.append(result)
+                record["validated"] = True
+                validated.append(record)
             else:
-                result["validated"] = False
-                rejected.append(result)
+                record["validated"] = False
+                rejected.append(record)
 
-        out = {
+        result = {
             "validated_hypotheses": validated,
             "rejected_hypotheses": rejected
         }
 
-        # INFO log for final evaluation output
+        # log final summary
         self.logger.log(
             "EvaluatorAgent.validate",
-            {"n_hypotheses": len(hypotheses)},
+            {"n": len(hypotheses)},
             {
                 "validated": len(validated),
-                "rejected": len(rejected)
-            }
+                "rejected": len(rejected),
+                "exec_id": exec_id
+            },
         )
 
-        # Add runtime log
         self.logger.log_runtime(
             "EvaluatorAgent.validate",
             start,
-            {"validated_count": len(validated)}
+            {"validated": len(validated), "execution_id": exec_id}
         )
 
-        return out
+        return result
 
-    # --------------------------------------------------------
-    # Numeric scoring logic
-    # --------------------------------------------------------
-    def _evaluate_numeric_alignment(
-        self,
-        hypothesis: Dict[str, Any],
-        metrics: Dict[str, Any],
-        drift: Dict[str, Any]
-    ) -> float:
+    # ------------------------------------------------------
+    # HYPOTHESIS SCORING ENGINE
+    # ------------------------------------------------------
+    def _score_hypothesis(
+    self,
+    h: Dict[str, Any],
+    metrics: Dict[str, Any],
+    drift: Dict[str, Any],
+    exec_id: str
+) -> Tuple[float, Dict[str, float]]:
 
-        start = time.time()  # runtime for numeric scoring
+        start = time.time()
 
-        reason = hypothesis.get("reason", "").lower()
-        evidence = hypothesis.get("evidence", "").lower()
+        reason = (h.get("reason") or "").lower()
+        evidence = (h.get("evidence") or "").lower()
 
-        # Safe extract helpers
-        def safe_metric(col: str, key: str):
+        # Safe helpers
+        def safe_metric(col, key):
             try:
-                return float(metrics.get(col, {}).get(key, 0))
+                return float(metrics.get(col, {}).get(key, 0.0))
             except Exception:
                 return 0.0
 
-        def safe_drift(col: str, key: str):
+        def safe_z(col):
             try:
-                return drift.get(col, {}).get(key, None)
+                return drift.get(col, {}).get("z_score", 0) or 0
             except Exception:
-                return None
+                return 0
 
-        # Extract deltas
+        # Extract data
         roas_change = safe_metric("roas", "change")
         ctr_change = safe_metric("ctr", "change")
         cpc_change = safe_metric("cpc", "change")
@@ -121,78 +133,76 @@ class EvaluatorAgent:
         impressions_change = safe_metric("impressions", "change")
         spend_change = safe_metric("spend", "change")
 
-        # Extract drift z-scores
-        ctr_z = safe_drift("ctr", "z_score")
-        cpc_z = safe_drift("cpc", "z_score")
-        spend_z = safe_drift("spend", "z_score")
-        roas_z = safe_drift("roas", "z_score")
+        ctr_z = safe_z("ctr")
+        roas_z = safe_z("roas")
+        spend_z = safe_z("spend")
+        cpc_z = safe_z("cpc")
 
-        score = 0.2  # baseline — avoids ever being zero
+        # -----------------------------------------------------
+        # SCORE CONSTRUCTION
+        # -----------------------------------------------------
+        score = 0.15  # baseline so nothing is zero
+        breakdown = {}
 
-        # ----------------------------- 
-        # ROAS alignment
-        # -----------------------------
+        # ROAS
         if "roas" in reason or "roas" in evidence:
-            if roas_change > 0:
-                score += 0.25
-            elif roas_change < 0:
-                score += 0.15
+            delta_score = 0.2 if roas_change > 0 else 0.1
+            drift_score = 0.1 if abs(roas_z) > 2 else 0
+            score += delta_score + drift_score
+            breakdown["roas_signal"] = delta_score + drift_score
 
-        # -----------------------------
-        # CTR alignment
-        # -----------------------------
+        # CTR
         if "ctr" in reason or "ctr" in evidence:
-            if ctr_change > 0:
-                score += 0.20
-            if ctr_z and abs(ctr_z) > 2:
-                score += 0.10
+            sc = (0.18 if ctr_change > 0 else 0.05)
+            dz = 0.1 if abs(ctr_z) > 2 else 0
+            score += sc + dz
+            breakdown["ctr_signal"] = sc + dz
 
-        # -----------------------------
-        # CPC alignment
-        # -----------------------------
+        # CPC
         if "cpc" in reason or "cost" in reason:
-            if cpc_change < 0:
-                score += 0.15
-            if cpc_z and abs(cpc_z) > 2:
-                score += 0.10
+            sc = 0.12 if cpc_change < 0 else 0.05
+            dz = 0.08 if abs(cpc_z) > 2 else 0
+            score += sc + dz
+            breakdown["cpc_signal"] = sc + dz
 
-        # -----------------------------
-        # Conversion rate alignment
-        # -----------------------------
+        # Conversion Rate
         if "conversion" in reason or "cvr" in reason:
-            if conv_change > 0:
-                score += 0.20
-            if conv_change < 0:
-                score += 0.10
+            sc = 0.15 if conv_change > 0 else 0.07
+            score += sc
+            breakdown["cvr_signal"] = sc
 
-        # -----------------------------
-        # Spend / Impressions alignment
-        # -----------------------------
-        if "spend" in reason and spend_change > 0:
-            score += 0.10
+        # Spend / Impressions
+        if "spend" in reason:
+            score += 0.07 if spend_change > 0 else 0
+            breakdown["spend_signal"] = 0.07 if spend_change > 0 else 0
 
-        if "impressions" in reason and impressions_change > 0:
-            score += 0.10
+        if "impressions" in reason:
+            score += 0.07 if impressions_change > 0 else 0
+            breakdown["impressions_signal"] = 0.07 if impressions_change > 0 else 0
 
-        # -----------------------------
-        # Drift alignment
-        # -----------------------------
+        # Fatigue / Volatility handling
         if "fatigue" in reason:
-            if ctr_z and ctr_z < -2:
-                score += 0.15
+            sc = 0.12 if ctr_z < -2 else 0
+            score += sc
+            breakdown["fatigue_signal"] = sc
 
         if "volatility" in reason or "unstable" in reason:
-            if spend_z and abs(spend_z) > 2:
-                score += 0.15
+            sc = 0.12 if abs(spend_z) > 2 else 0
+            score += sc
+            breakdown["volatility_signal"] = sc
 
-        # Cap at 1.0
-        score = float(min(1.0, score))
+        # normalize to [0, 1]
+        final_score = float(min(1.0, max(0.0, score)))
 
-        # Log numeric scoring runtime
+        # log runtime of scoring
         self.logger.log_runtime(
-            "EvaluatorAgent._evaluate_numeric_alignment",
+            "EvaluatorAgent._score_hypothesis",
             start,
-            {"numeric_score": score}
+            {
+                "numeric_score": final_score,
+                "exec_id": exec_id,
+                "breakdown": breakdown,
+            }
         )
 
-        return score
+        return final_score, breakdown

@@ -1,16 +1,24 @@
 {
   "recommendations": [
     {
-      "action": "Monitor spend and impression growth to ensure it's driving ROAS increases.",
-      "reason": "Increased spend and impressions led to a higher ROAS."
+      "action": "Scale budget on high-CTR adsets",
+      "confidence": 0.85
     },
     {
-      "action": "Review ad creative and targeting to optimize CTR and conversion rates.",
-      "reason": "CTR increased, leading to more conversions and higher ROAS."
+      "action": "Monitor ROAS trends to identify opportunities for optimization",
+      "confidence": 0.802
     },
     {
-      "action": "Investigate the cause of this conversion rate change and consider adjusting targeting or ad creative accordingly.",
-      "reason": "Drift in ROAS was driven by a significant change in conversion rate."
+      "action": "Adjust targeting or ad creatives to maintain performance as spend increases",
+      "confidence": 0.686
+    },
+    {
+      "action": "Tighten audience segments to reduce CPC and improve ROAS",
+      "confidence": 0.72
+    },
+    {
+      "action": "Fix landing page or creative-message match to improve conversion rate",
+      "confidence": 0.7
     }
   ]
 }

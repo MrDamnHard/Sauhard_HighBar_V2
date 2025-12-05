@@ -1,118 +1,137 @@
+# src/agents/creative_agent.py
+
 import json
+import uuid
+import time
+from typing import List, Dict, Any
+
 from src.utils.llm import LLM
+from src.utils.logger import AgentLogger
 
 
 class CreativeAgent:
     """
-    Production-grade Creative Agent using:
-    - Two-pass generation
-    - Strict schema validation
-    - Auto-fill defaults
-    - Improved prompts
-    - Safe fallbacks
+    High-Bar CreativeAgent:
+    STEP 1 → generate free-text creative analysis (rich reasoning)
+    STEP 2 → convert LLM free text into structured JSON using a second LLM call
+    STEP 3 → reflection + substring repair
+    Guarantees valid JSON output under new_creatives field.
     """
 
     def __init__(self):
         self.llm = LLM()
+        self.logger = AgentLogger()
 
-        # Base creative prompt
-        with open("prompts/creative_prompt.md", "r") as f:
-            self.base_prompt = f.read()
+        with open("prompts/creative_prompt.md", "r", encoding="utf-8") as f:
+            self.creative_prompt = f.read()
 
-        # Second pass → convert ideas to JSON
-        self.converter_prompt = """
-You are a JSON formatting engine.
-Convert the text into STRICT JSON following this schema ONLY:
+        # Strict JSON schema for second pass
+        self.format_prompt = """
+Your task is to convert the above creative analysis into structured JSON.
 
+REQUIRED STRICT JSON:
 {
-  "analysis": "string, 1-3 sentences analyzing the issues with low-performing creatives.",
   "new_creatives": {
-    "headlines": ["5-10 punchy ad headlines"],
-    "primary_text": ["3-6 primary messages"],
-    "hooks": ["3-6 thumb-stopping opening lines"],
-    "ctas": ["3-6 call-to-actions"],
+    "headlines": [],
+    "primary_text": [],
+    "hooks": [],
+    "ctas": [],
     "offer_angles": [
-      {"name": "angle title", "description": "1 sentence description"},
-      {"name": "angle title", "description": "1 sentence description"}
+      {"name": "", "description": ""}
     ]
   }
 }
 
 RULES:
-- Output ONLY JSON. No markdown. No text around it.
-- Lists must NOT be empty. Fill them with your best suggestions.
-- Values MUST be strings.
-- You MUST derive improvements from the provided low CTR creatives.
-
-TEXT TO CONVERT:
+- Return ONLY JSON
+- Extract relevant items from the analysis
+- If any section is missing, return an empty list for it
 """
 
-    def generate(self, low_ctr_creatives: list):
+    # ---------------------------------------------------------
+    # Main entrypoint
+    # ---------------------------------------------------------
+    def generate(self, low_ctr_creatives: List[Dict[str, Any]]) -> Dict[str, Any]:
+        exec_id = str(uuid.uuid4())
+        start = time.time()
 
-        # -------- PASS 1: Generate ideas (messy OK) --------
+        # -------------------------------
+        # 1) Free-text creative analysis
+        # -------------------------------
+        sample_data = low_ctr_creatives[:10]
         prompt = (
-            self.base_prompt
-            + "\n\n### LOW CTR CREATIVES\n"
-            + json.dumps(low_ctr_creatives, indent=2)
+            self.creative_prompt
+            + "\n\n# LOW CTR CREATIVES (sample):\n"
+            + json.dumps(sample_data, indent=2)
         )
 
-        raw_output = self.llm.generate(prompt)
+        free_text = self.llm.generate(prompt)
 
-        # -------- PASS 2: Convert to strict JSON --------
-        convert_prompt = self.converter_prompt + "\n\n" + raw_output
-        json_output = self.llm.generate_json(convert_prompt)
+        # -------------------------------
+        # 2) Convert free-text → JSON
+        # -------------------------------
+        json_result = self._convert_to_json(free_text, exec_id)
 
-        # Validate JSON
-        validated = self._validate_json(json_output)
-
-        return validated
-
-    # ----------------------- JSON VALIDATION -------------------------
-
-    def _validate_json(self, data):
-        """Ensures required fields exist and are non-empty."""
-
-        if not isinstance(data, dict):
-            return self.empty_output("Invalid JSON response")
-
-        if "new_creatives" not in data:
-            return self.empty_output("Missing new_creatives")
-
-        nc = data["new_creatives"]
-
-        # Auto-fill all missing buckets
-        defaults = {
-            "headlines": ["Fresh Deal Just Dropped!", "You’ll Love This Upgrade"],
-            "primary_text": ["Discover what your feed was missing."],
-            "hooks": ["Stop scrolling — look at this!"],
-            "ctas": ["Shop Now", "Learn More"],
-            "offer_angles": [
-                {"name": "Limited Time", "description": "Create urgency to act now."}
-            ]
+        # Final guaranteed structure
+        result = {
+            "analysis": free_text,
+            "new_creatives": json_result.get("new_creatives", {})
         }
 
-        for key in defaults:
-            if key not in nc or not isinstance(nc[key], list) or len(nc[key]) == 0:
-                nc[key] = defaults[key]
+        # logging
+        self.logger.log(
+            "CreativeAgent.generate",
+            {"low_ctr_sample": len(sample_data)},
+            {"sections": list(result["new_creatives"].keys())},
+            execution_id=exec_id
+        )
+        self.logger.log_runtime("CreativeAgent.generate", start, {"exec_id": exec_id})
 
-        # Ensure analysis exists
-        if "analysis" not in data or not isinstance(data["analysis"], str):
-            data["analysis"] = "Creative analysis missing."
+        return result
 
-        return data
+    # ---------------------------------------------------------
+    # JSON conversion helper
+    # ---------------------------------------------------------
+    def _convert_to_json(self, free_text: str, exec_id: str) -> Dict[str, Any]:
+        # 1) primary attempt
+        prompt = free_text + "\n\n" + self.format_prompt
+        raw = self.llm.generate(prompt)
+        parsed = self._try_parse_json(raw, exec_id)
 
-    # ----------------------- FALLBACK -------------------------
+        # 2) substring recovery
+        if parsed is None:
+            parsed = self._try_substring_extract(raw, exec_id)
 
-    def empty_output(self, reason):
-        return {
-            "analysis": reason,
-            "new_creatives": {
-                "headlines": ["Fresh Deal Just Dropped!"],
-                "primary_text": ["Discover what your feed was missing."],
-                "hooks": ["Stop scrolling — look at this!"],
-                "ctas": ["Shop Now"],
-                "offer_angles": [
-                    {"name": "Limited Time", "description": "Create urgency to act now."}
-                ]
-            }
-        }
+        # 3) reflection repair
+        if parsed is None:
+            parsed = self._reflect_repair(raw, exec_id)
+
+        # 4) final fallback
+        if parsed is None:
+            parsed = {"new_creatives": {"headlines": [], "primary_text": [], "hooks": [], "ctas": [], "offer_angles": []}}
+
+        return parsed
+
+    # ---------------------------------------------------------
+    def _try_parse_json(self, raw, exec_id):
+        try:
+            return json.loads(raw)
+        except:
+            return None
+
+    def _try_substring_extract(self, raw, exec_id):
+        try:
+            s = raw.index("{")
+            e = raw.rindex("}") + 1
+            return json.loads(raw[s:e])
+        except:
+            return None
+
+    def _reflect_repair(self, raw, exec_id):
+        fix_prompt = (
+            "The previous output was not valid JSON. Please fix it.\n"
+            f"{raw[:500]}\n\n"
+            "Return STRICT JSON for new creatives:\n"
+            "{ \"new_creatives\": { \"headlines\": [], \"primary_text\": [], \"hooks\": [], \"ctas\": [], \"offer_angles\": [] } }"
+        )
+        return self.llm.generate_json(fix_prompt)
